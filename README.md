@@ -16,8 +16,8 @@ Alongside my core web engineering stack, I leverage **AI-augmented & agentic wor
 
 - **Rotera** — Mobile-first badminton social & match-rotation PWA (`Next.js`, `React`, `TypeScript`, `Tailwind CSS`, `Supabase`)
 - **Kura** — Offline-first personal finance Android app (`Kotlin`, `Jetpack Compose`, `Room SQLite`)
-- **Lumen & NARA Coffee** — Editorial brand identities & static edge web experiences (`Next.js`, `Cloudflare Pages`)
-- **Agentic & Quant Systems** — Local-first multi-agent orchestration hub & MT5 algorithmic research tools (`Bun`, `SQLite`, `Python`)
+- **Lumen & NARA Coffee** — Editorial brand identities & static edge websites (`Next.js`, `Cloudflare`)
+- **Local Agentic Hub** — Local-first multi-agent orchestration hub & MCP tooling (`Bun`, `SQLite`, `MCP`)
 
 ---
 
