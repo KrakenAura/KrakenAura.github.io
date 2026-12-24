@@ -4,6 +4,7 @@ import React, {
   Component,
   type ReactNode,
   Suspense,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -29,6 +30,12 @@ import {
   useSphericalJoint,
 } from "@react-three/rapier";
 import { MeshLineGeometry, MeshLineMaterial } from "meshline";
+import { KRAKENAURA_QR_PATH, KRAKENAURA_QR_SIZE } from "@/data/qr";
+import { useLanguage, type Lang } from "./LanguageProvider";
+
+// Official Lumen Studio mark paths (viewBox="0 0 100 100")
+const LUMEN_PATH_MAIN = "M14 12 H38 V64 H86 V76 L74 88 H14 Z";
+const LUMEN_PATH_PRISM = "M56 12 H86 V42 H68 L56 30 Z";
 
 extend({ MeshLineGeometry, MeshLineMaterial });
 
@@ -42,9 +49,19 @@ declare module "@react-three/fiber" {
 const CARD_WIDTH = 1.66;
 const CARD_HEIGHT = 2.42;
 const CARD_RADIUS = 0.11;
+// Core depth 0.024 + bevelThickness 0.008 on each side => exact ±0.020 surface
+const CARD_CORE_DEPTH = 0.024;
+const CARD_BEVEL_THICKNESS = 0.008;
+const CARD_FACE_Z = CARD_CORE_DEPTH / 2 + CARD_BEVEL_THICKNESS + 0.0005; // ±0.0205
 
 interface ExtendedRigidBody extends RapierRigidBody {
   lerped?: THREE.Vector3;
+}
+
+interface CardTextures {
+  front: THREE.CanvasTexture;
+  back: THREE.CanvasTexture;
+  band: THREE.CanvasTexture;
 }
 
 function createRoundedRectShape(width: number, height: number, radius: number): THREE.Shape {
@@ -89,14 +106,14 @@ function createNormalizedCardFaceGeometry(
 function createCardCoreGeometry(width: number, height: number, radius: number): THREE.ExtrudeGeometry {
   const shape = createRoundedRectShape(width, height, radius);
   const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.024,
+    depth: CARD_CORE_DEPTH,
     bevelEnabled: true,
-    bevelThickness: 0.008,
+    bevelThickness: CARD_BEVEL_THICKNESS,
     bevelSize: 0.008,
     bevelSegments: 4,
     curveSegments: 24,
   });
-  geometry.translate(0, 0, -0.012);
+  geometry.translate(0, 0, -CARD_CORE_DEPTH / 2);
   geometry.computeVertexNormals();
   return geometry;
 }
@@ -122,13 +139,12 @@ function drawRoundedRectPath(
   ctx.closePath();
 }
 
-function drawPixelCrossLogo(
+function drawKrakenMark(
   ctx: CanvasRenderingContext2D,
   originX: number,
   originY: number,
   cellSize: number
 ): void {
-  // 5x5 geometric pixel-cross KrakenAura emblem
   const matrix: number[][] = [
     [0, 1, 0, 1, 0],
     [1, 0, 1, 0, 1],
@@ -144,249 +160,186 @@ function drawPixelCrossLogo(
     for (let col = 0; col < matrix[row].length; col += 1) {
       const value = matrix[row][col];
       if (value === 0) continue;
-      ctx.fillStyle = value === 2 ? "#10B981" : "#F4F4F5";
-      ctx.fillRect(
-        originX + col * cellSize,
-        originY + row * cellSize,
-        block,
-        block
-      );
+      ctx.fillStyle = value === 2 ? "#3E7B5E" : "#ECEBE6";
+      ctx.fillRect(originX + col * cellSize, originY + row * cellSize, block, block);
     }
   }
 }
 
-function buildDeterministicQrMatrix(seedText: string, size = 21): number[][] {
-  const grid: number[][] = Array.from({ length: size }, () => Array(size).fill(0));
+function drawLumenMark(
+  ctx: CanvasRenderingContext2D,
+  originX: number,
+  originY: number,
+  size: number
+): void {
+  const scale = size / 100;
+  ctx.save();
+  ctx.translate(originX, originY);
+  ctx.scale(scale, scale);
 
-  const placeFinder = (startR: number, startC: number) => {
-    for (let r = 0; r < 7; r += 1) {
-      for (let c = 0; c < 7; c += 1) {
-        const isBorder = r === 0 || r === 6 || c === 0 || c === 6;
-        const isInner = r >= 2 && r <= 4 && c >= 2 && c <= 4;
-        grid[startR + r][startC + c] = isBorder || isInner ? 1 : 0;
-      }
-    }
-  };
+  ctx.fillStyle = "#ECEBE6";
+  ctx.fill(new Path2D(LUMEN_PATH_MAIN));
 
-  placeFinder(0, 0);
-  placeFinder(0, size - 7);
-  placeFinder(size - 7, 0);
+  ctx.fillStyle = "#3B82F6";
+  ctx.fill(new Path2D(LUMEN_PATH_PRISM));
 
-  // Timing patterns
-  for (let i = 8; i < size - 8; i += 1) {
-    grid[6][i] = i % 2 === 0 ? 1 : 0;
-    grid[i][6] = i % 2 === 0 ? 1 : 0;
-  }
-
-  // Deterministic hash state seeded by seedText
-  let hash = 2166136261;
-  for (let i = 0; i < seedText.length; i += 1) {
-    hash ^= seedText.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  const isReserved = (r: number, c: number) => {
-    if (r < 8 && c < 8) return true;
-    if (r < 8 && c >= size - 8) return true;
-    if (r >= size - 8 && c < 8) return true;
-    if (r === 6 || c === 6) return true;
-    return false;
-  };
-
-  for (let r = 0; r < size; r += 1) {
-    for (let c = 0; c < size; c += 1) {
-      if (isReserved(r, c)) continue;
-      hash ^= (r * 31 + c * 17) & 0xff;
-      hash = Math.imul(hash, 16777619);
-      grid[r][c] = ((hash >>> 3) & 1) === 1 ? 1 : 0;
-    }
-  }
-
-  return grid;
+  ctx.restore();
 }
 
-function drawDeterministicQr(
+function drawRealQrCode(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
-  boxSize: number,
-  seedText: string
+  boxSize: number
 ): void {
-  const modules = 21;
-  const matrix = buildDeterministicQrMatrix(seedText, modules);
-  const pad = Math.round(boxSize * 0.1);
-  const moduleSize = (boxSize - pad * 2) / modules;
+  // Generous quiet zone so mobile cameras reliably scan https://krakenaura.github.io
+  const quietModules = 2.5;
+  const totalModules = KRAKENAURA_QR_SIZE + quietModules * 2;
+  const moduleSize = boxSize / totalModules;
+  const qrOffset = quietModules * moduleSize;
 
-  drawRoundedRectPath(ctx, x, y, boxSize, boxSize, 16);
-  ctx.fillStyle = "#F4F4F5";
+  drawRoundedRectPath(ctx, x, y, boxSize, boxSize, 18);
+  ctx.fillStyle = "#F5F4F0";
   ctx.fill();
 
-  ctx.fillStyle = "#09090B";
-  for (let r = 0; r < modules; r += 1) {
-    for (let c = 0; c < modules; c += 1) {
-      if (matrix[r][c] === 1) {
-        ctx.fillRect(
-          x + pad + c * moduleSize,
-          y + pad + r * moduleSize,
-          Math.ceil(moduleSize),
-          Math.ceil(moduleSize)
-        );
-      }
-    }
-  }
+  const qrPath = new Path2D(KRAKENAURA_QR_PATH);
+  ctx.save();
+  ctx.translate(x + qrOffset, y + qrOffset);
+  ctx.scale(moduleSize, moduleSize);
+  ctx.fillStyle = "#0B0B0C";
+  ctx.fill(qrPath);
+  ctx.restore();
 }
 
 function createFrontCardTexture(): THREE.CanvasTexture {
   const width = 1024;
   const height = 1492;
+  const scale = 2;
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     return new THREE.CanvasTexture(canvas);
   }
+  ctx.scale(scale, scale);
 
-  // Base obsidian card finish
-  const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
-  bgGrad.addColorStop(0, "#151519");
-  bgGrad.addColorStop(0.5, "#101013");
-  bgGrad.addColorStop(1, "#0B0B0E");
+  // Tactile warm graphite surface
+  const bgGrad = ctx.createLinearGradient(0, 0, width * 0.4, height);
+  bgGrad.addColorStop(0, "#1A1917");
+  bgGrad.addColorStop(0.55, "#131211");
+  bgGrad.addColorStop(1, "#0E0D0C");
   ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle diagonal technical weave
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.024)";
+  // Subtle matte grain weave
+  ctx.strokeStyle = "rgba(236, 235, 230, 0.022)";
   ctx.lineWidth = 1;
-  for (let i = -height; i < width + height; i += 24) {
+  for (let i = -height; i < width + height; i += 28) {
     ctx.beginPath();
     ctx.moveTo(i, 0);
-    ctx.lineTo(i + height * 0.45, height);
+    ctx.lineTo(i + height * 0.42, height);
     ctx.stroke();
   }
 
-  // Top lanyard slot cutout indicator
+  // Lanyard slot recess
   drawRoundedRectPath(ctx, width / 2 - 74, 48, 148, 22, 11);
-  ctx.fillStyle = "#09090B";
+  ctx.fillStyle = "#09090A";
   ctx.fill();
-  ctx.strokeStyle = "#27272A";
+  ctx.strokeStyle = "#32302C";
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Inner technical hairline frame
-  drawRoundedRectPath(ctx, 36, 36, width - 72, height - 72, 42);
-  ctx.strokeStyle = "#27272A";
+  // Inner warm hairline frame
+  drawRoundedRectPath(ctx, 40, 40, width - 80, height - 80, 42);
+  ctx.strokeStyle = "#2E2C28";
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Header row: Logo + @KrakenAura + AVAILABLE FOR BUILDS
-  drawPixelCrossLogo(ctx, 84, 128, 16);
-
-  ctx.fillStyle = "#FFFFFF";
-  ctx.font = '700 38px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-  ctx.textBaseline = "middle";
-  ctx.fillText("@KrakenAura", 184, 168);
-
-  // Availability pill
-  const pillW = 372;
-  const pillH = 56;
-  const pillX = width - 84 - pillW;
-  const pillY = 140;
-  drawRoundedRectPath(ctx, pillX, pillY, pillW, pillH, 28);
-  ctx.fillStyle = "rgba(16, 185, 129, 0.14)";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(16, 185, 129, 0.45)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(pillX + 28, pillY + pillH / 2, 7, 0, Math.PI * 2);
-  ctx.fillStyle = "#10B981";
+  // Subtle holographic foil corner sheen accent
+  const foilGrad = ctx.createLinearGradient(60, 260, width - 60, 900);
+  foilGrad.addColorStop(0, "rgba(201, 154, 91, 0.0)");
+  foilGrad.addColorStop(0.45, "rgba(201, 154, 91, 0.055)");
+  foilGrad.addColorStop(0.65, "rgba(127, 185, 155, 0.05)");
+  foilGrad.addColorStop(1, "rgba(127, 185, 155, 0.0)");
+  ctx.fillStyle = foilGrad;
+  drawRoundedRectPath(ctx, 42, 42, width - 84, height - 84, 40);
   ctx.fill();
 
-  ctx.fillStyle = "#ECFDF5";
-  ctx.font = '600 22px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText("AVAILABLE FOR BUILDS", pillX + 48, pillY + pillH / 2 + 1);
-
-  // Subtle horizontal divider
-  ctx.strokeStyle = "#27272A";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(84, 256);
-  ctx.lineTo(width - 84, 256);
-  ctx.stroke();
-
-  // Identity label
-  ctx.fillStyle = "#A1A1AA";
-  ctx.font = '600 26px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-  ctx.textBaseline = "alphabetic";
-  ctx.fillText("ENGINEER PASS // 01", 84, 342);
-
-  // Name
-  ctx.fillStyle = "#FFFFFF";
-  ctx.font = '700 92px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
-  ctx.fillText("ABDUL KARIM", 84, 448);
-
-  // Role
-  ctx.fillStyle = "#F4F4F5";
-  ctx.font = '500 38px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
-  ctx.fillText("Web Developer · AI-Augmented Builder", 84, 518);
-
-  // Location tag with emerald marker
-  ctx.fillStyle = "#10B981";
-  ctx.fillRect(84, 564, 14, 14);
-  ctx.fillStyle = "#D4D4D8";
-  ctx.font = '500 32px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText("Indonesia  ·  UTC+7", 114, 582);
-
-  // Stack card block
-  drawRoundedRectPath(ctx, 84, 650, width - 168, 240, 24);
-  ctx.fillStyle = "#16161B";
-  ctx.fill();
-  ctx.strokeStyle = "#2E2E34";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  ctx.fillStyle = "#A1A1AA";
-  ctx.font = '600 24px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText("CORE STACK", 120, 712);
-
-  ctx.fillStyle = "#FFFFFF";
+  // Top mark row
+  drawKrakenMark(ctx, 88, 134, 15);
+  ctx.fillStyle = "#ECEBE6";
   ctx.font = '600 34px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText("PHP · Laravel · JS · MySQL · Figma", 120, 778);
+  ctx.textBaseline = "middle";
+  ctx.fillText("@KrakenAura", 182, 171);
 
-  ctx.fillStyle = "#34D399";
-  ctx.font = '600 24px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText("+ AI Workflows: Next.js · Kotlin · Python", 120, 840);
-
-  // Bottom verification row: Deterministic QR + URL + Serial
-  ctx.strokeStyle = "#27272A";
-  ctx.lineWidth = 2;
+  // Quiet status text right side
   ctx.beginPath();
-  ctx.moveTo(84, 1076);
-  ctx.lineTo(width - 84, 1076);
+  ctx.arc(width - 294, 171, 7, 0, Math.PI * 2);
+  ctx.fillStyle = "#3E7B5E";
+  ctx.fill();
+  ctx.fillStyle = "#C9C6BE";
+  ctx.font = '500 28px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText("Open for work", width - 274, 172);
+
+  // Main identity block
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#ECEBE6";
+  ctx.font = '700 102px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText("Abdul", 88, 420);
+  ctx.fillText("Karim", 88, 526);
+
+  ctx.fillStyle = "#C9C6BE";
+  ctx.font = '500 38px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText("Web Developer · Lumen Studio", 88, 608);
+
+  // Brass location marker
+  ctx.fillStyle = "#C99A5B";
+  ctx.fillRect(88, 658, 14, 14);
+  ctx.fillStyle = "#A3A098";
+  ctx.font = '500 30px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText("Indonesia · UTC+8", 118, 675);
+
+  // Concise stack panel
+  drawRoundedRectPath(ctx, 88, 760, width - 176, 178, 22);
+  ctx.fillStyle = "rgba(255, 252, 246, 0.035)";
+  ctx.fill();
+  ctx.strokeStyle = "#302E2A";
+  ctx.lineWidth = 2;
   ctx.stroke();
 
-  drawDeterministicQr(ctx, 84, 1134, 244, "https://krakenaura.github.io");
+  ctx.fillStyle = "#ECEBE6";
+  ctx.font = '600 32px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText("PHP · Laravel · JS · MySQL · Figma", 122, 836);
 
-  ctx.fillStyle = "#A1A1AA";
-  ctx.font = '600 24px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText("VERIFIED PORTAL", 364, 1184);
+  ctx.fillStyle = "#7FB99B";
+  ctx.font = '500 27px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText("AI-augmented: Next.js, Kotlin, Python", 122, 892);
 
-  ctx.fillStyle = "#FFFFFF";
-  ctx.font = '700 38px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText("krakenaura.github.io", 364, 1244);
+  // Scannable real QR footer
+  drawRealQrCode(ctx, 88, 1084, 276);
 
-  ctx.fillStyle = "#D4D4D8";
-  ctx.font = '500 28px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText("github.com/KrakenAura", 364, 1298);
+  ctx.fillStyle = "#A3A098";
+  ctx.font = '500 26px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText("Scan to open portfolio", 398, 1148);
 
-  ctx.fillStyle = "#34D399";
-  ctx.font = '600 24px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText("STATUS: ACTIVE // KA-01", 364, 1360);
+  ctx.fillStyle = "#ECEBE6";
+  ctx.font = '600 34px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText("krakenaura.github.io", 398, 1212);
+
+  ctx.fillStyle = "#C9C6BE";
+  ctx.font = '400 26px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText("github.com/KrakenAura", 398, 1268);
+
+  ctx.fillStyle = "#C99A5B";
+  ctx.font = '500 25px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText("Click pass to read reverse", 398, 1332);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
   texture.anisotropy = 16;
   texture.needsUpdate = true;
   return texture;
@@ -395,76 +348,87 @@ function createFrontCardTexture(): THREE.CanvasTexture {
 function createBackCardTexture(): THREE.CanvasTexture {
   const width = 1024;
   const height = 1492;
+  const scale = 2;
   const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
   const ctx = canvas.getContext("2d");
   if (!ctx) {
     return new THREE.CanvasTexture(canvas);
   }
+  ctx.scale(scale, scale);
 
-  ctx.fillStyle = "#0C0C0F";
+  // Deep warm espresso-graphite reverse
+  ctx.fillStyle = "#11100E";
   ctx.fillRect(0, 0, width, height);
 
-  // Magnetic strip across top
-  ctx.fillStyle = "#18181D";
-  ctx.fillRect(0, 148, width, 128);
-  ctx.fillStyle = "#27272A";
-  ctx.fillRect(0, 148, width, 2);
-  ctx.fillRect(0, 276, width, 2);
+  // Matte brushed magnetic strip
+  ctx.fillStyle = "#1D1B18";
+  ctx.fillRect(0, 146, width, 118);
+  ctx.fillStyle = "#2E2B26";
+  ctx.fillRect(0, 146, width, 2);
+  ctx.fillRect(0, 264, width, 2);
 
   // Inner border
-  drawRoundedRectPath(ctx, 36, 36, width - 72, height - 72, 42);
-  ctx.strokeStyle = "#27272A";
+  drawRoundedRectPath(ctx, 40, 40, width - 80, height - 80, 42);
+  ctx.strokeStyle = "#2C2A26";
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Center emblem watermark
-  drawPixelCrossLogo(ctx, width / 2 - 70, 440, 28);
+  // Official Lumen Studio mark & studio identity
+  drawLumenMark(ctx, width / 2 - 62, 378, 124);
 
-  ctx.fillStyle = "#F4F4F5";
-  ctx.font = '700 48px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
   ctx.textAlign = "center";
-  ctx.fillText("KrakenAura Studio", width / 2, 650);
+  ctx.fillStyle = "#ECEBE6";
+  ctx.font = '700 54px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText("Lumen Studio", width / 2, 574);
 
-  ctx.fillStyle = "#A1A1AA";
-  ctx.font = '500 26px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText("SYSTEMS · WEB · ANDROID", width / 2, 710);
+  ctx.fillStyle = "#A3A098";
+  ctx.font = '500 28px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText("Web & brand work · Indonesia (UTC+8)", width / 2, 632);
 
-  // Spec box
+  // Clean stack & details block (no numeric indexes)
   ctx.textAlign = "left";
-  drawRoundedRectPath(ctx, 96, 810, width - 192, 340, 24);
-  ctx.fillStyle = "#141417";
+  drawRoundedRectPath(ctx, 92, 736, width - 184, 430, 24);
+  ctx.fillStyle = "#171614";
   ctx.fill();
-  ctx.strokeStyle = "#27272A";
+  ctx.strokeStyle = "#2E2C28";
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  const specs = [
-    ["01 / WEB", "Next.js, React, TypeScript, Tailwind"],
-    ["02 / MOBILE", "Kotlin, Jetpack Compose, Room SQLite"],
-    ["03 / AGENTS", "Bun, SQLite WAL, Python Workflows"],
+  const entries: readonly [string, string, string][] = [
+    ["Core stack", "PHP · Laravel · JS · MySQL · Figma", "#7FB99B"],
+    ["AI-augmented", "Next.js · Kotlin · Python workflows", "#C99A5B"],
+    ["Flagship work", "Rotera · Kura · NARA Coffee & Space", "#ECEBE6"],
   ];
 
-  specs.forEach(([label, detail], index) => {
-    const y = 894 + index * 96;
-    ctx.fillStyle = "#10B981";
-    ctx.font = '600 21px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText(label, 136, y);
+  entries.forEach(([label, detail, color], idx) => {
+    const y = 824 + idx * 124;
+    ctx.fillStyle = color;
+    ctx.font = '500 25px "Plus Jakarta Sans", system-ui, sans-serif';
+    ctx.fillText(label, 134, y);
 
-    ctx.fillStyle = "#E4E4E7";
-    ctx.font = '400 26px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
-    ctx.fillText(detail, 136, y + 36);
+    ctx.fillStyle = "#ECEBE6";
+    ctx.font = '600 32px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(detail, 134, y + 48);
   });
 
+  // Footer contact line
   ctx.textAlign = "center";
-  ctx.fillStyle = "#71717A";
-  ctx.font = '500 24px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-  ctx.fillText("krakenaura.github.io", width / 2, 1360);
+  ctx.fillStyle = "#ECEBE6";
+  ctx.font = '500 29px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText("akarim18641@gmail.com", width / 2, 1296);
+
+  ctx.fillStyle = "#A3A098";
+  ctx.font = '400 26px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+  ctx.fillText("krakenaura.github.io  ·  Indonesia · UTC+8", width / 2, 1354);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.anisotropy = 16;
   texture.needsUpdate = true;
   return texture;
 }
@@ -480,29 +444,33 @@ function createLanyardBandTexture(): THREE.CanvasTexture {
     return new THREE.CanvasTexture(canvas);
   }
 
-  ctx.fillStyle = "#16161B";
+  // Warm charcoal woven nylon strap
+  ctx.fillStyle = "#1A1917";
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle woven twill diagonal lines
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
+  ctx.strokeStyle = "rgba(236, 235, 230, 0.048)";
   ctx.lineWidth = 3;
-  for (let x = -height; x < width + height; x += 24) {
+  for (let x = -height; x < width + height; x += 22) {
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x + height, height);
     ctx.stroke();
   }
 
-  // Crisp top & bottom edge stitching
-  ctx.fillStyle = "#10B981";
-  ctx.fillRect(0, 14, width, 8);
-  ctx.fillRect(0, height - 22, width, 8);
+  // Muted sage outer stitching + fine brass accent thread
+  ctx.fillStyle = "#3E7B5E";
+  ctx.fillRect(0, 14, width, 9);
+  ctx.fillRect(0, height - 23, width, 9);
 
-  // High-contrast woven studio typography along strap
-  ctx.fillStyle = "#F4F4F5";
-  ctx.font = '700 54px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+  ctx.fillStyle = "rgba(201, 154, 91, 0.65)";
+  ctx.fillRect(0, 28, width, 3);
+  ctx.fillRect(0, height - 31, width, 3);
+
+  ctx.fillStyle = "#ECEBE6";
+  ctx.font = '600 48px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
   ctx.textBaseline = "middle";
-  ctx.fillText("KRAKENAURA  ·  BUILDER", 72, height / 2 + 2);
+  ctx.textAlign = "center";
+  ctx.fillText("KRAKENAURA  ·  LUMEN STUDIO", width / 2, height / 2 + 2);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
@@ -513,10 +481,20 @@ function createLanyardBandTexture(): THREE.CanvasTexture {
   return texture;
 }
 
+function buildAllTextures(): CardTextures {
+  return {
+    front: createFrontCardTexture(),
+    back: createBackCardTexture(),
+    band: createLanyardBandTexture(),
+  };
+}
+
 interface BandProps {
   maxSpeed?: number;
   minSpeed?: number;
   reducedMotion?: boolean;
+  isFlipped: boolean;
+  onToggleFlip: () => void;
   onCursorChange: (cursor: "auto" | "grab" | "grabbing") => void;
 }
 
@@ -524,6 +502,8 @@ function Band({
   maxSpeed = 50,
   minSpeed = 10,
   reducedMotion = false,
+  isFlipped,
+  onToggleFlip,
   onCursorChange,
 }: BandProps) {
   const band = useRef<THREE.Mesh<MeshLineGeometry, MeshLineMaterial>>(null!);
@@ -535,11 +515,13 @@ function Band({
 
   const vec = useMemo(() => new THREE.Vector3(), []);
   const ang = useMemo(() => new THREE.Vector3(), []);
-  const rot = useMemo(() => new THREE.Vector3(), []);
   const dir = useMemo(() => new THREE.Vector3(), []);
+  const frontWorld = useMemo(() => new THREE.Vector3(), []);
+  const cardQuat = useMemo(() => new THREE.Quaternion(), []);
   const dragOffset = useMemo(() => new THREE.Vector3(), []);
   const lastDragPos = useMemo(() => new THREE.Vector3(), []);
   const releaseVelocity = useMemo(() => new THREE.Vector3(), []);
+  const pointerDownRef = useRef<{ x: number; y: number; time: number } | null>(null);
 
   const { size } = useThree();
   const [dragged, setDragged] = useState(false);
@@ -562,23 +544,61 @@ function Band({
     []
   );
   const cardFaceGeom = useMemo(
-    () => createNormalizedCardFaceGeometry(CARD_WIDTH - 0.02, CARD_HEIGHT - 0.02, CARD_RADIUS - 0.01),
+    () =>
+      createNormalizedCardFaceGeometry(
+        CARD_WIDTH - 0.02,
+        CARD_HEIGHT - 0.02,
+        CARD_RADIUS - 0.01
+      ),
     []
   );
 
-  const frontTex = useMemo(() => createFrontCardTexture(), []);
-  const backTex = useMemo(() => createBackCardTexture(), []);
-  const bandTex = useMemo(() => createLanyardBandTexture(), []);
+  const [textures, setTextures] = useState<CardTextures>(() => buildAllTextures());
+  const latestTexturesRef = useRef<CardTextures>(textures);
+
+  // Redraw crisp canvas textures once web fonts (Plus Jakarta Sans & JetBrains Mono) load
+  useEffect(() => {
+    let active = true;
+    const waitForFonts = async () => {
+      if (typeof document !== "undefined" && document.fonts?.ready) {
+        try {
+          await document.fonts.ready;
+        } catch {
+          return;
+        }
+      }
+      if (!active) return;
+
+      const fresh = buildAllTextures();
+      const old = latestTexturesRef.current;
+      latestTexturesRef.current = fresh;
+      setTextures(fresh);
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          old.front.dispose();
+          old.back.dispose();
+          old.band.dispose();
+        });
+      });
+    };
+
+    void waitForFonts();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
       cardCoreGeom.dispose();
       cardFaceGeom.dispose();
-      frontTex.dispose();
-      backTex.dispose();
-      bandTex.dispose();
+      latestTexturesRef.current.front.dispose();
+      latestTexturesRef.current.back.dispose();
+      latestTexturesRef.current.band.dispose();
     };
-  }, [cardCoreGeom, cardFaceGeom, frontTex, backTex, bandTex]);
+  }, [cardCoreGeom, cardFaceGeom]);
 
   useEffect(() => {
     if (dragged) {
@@ -621,9 +641,9 @@ function Band({
 
       [card, j1, j2, j3, fixed].forEach((ref) => ref.current?.wakeUp());
 
-      const targetX = THREE.MathUtils.clamp(vec.x - dragOffset.x, -2.1, 2.1);
-      const targetY = THREE.MathUtils.clamp(vec.y - dragOffset.y, -1.35, 1.85);
-      const targetZ = THREE.MathUtils.clamp(vec.z - dragOffset.z, -0.7, 0.9);
+      const targetX = THREE.MathUtils.clamp(vec.x - dragOffset.x, -1.1, 1.1);
+      const targetY = THREE.MathUtils.clamp(vec.y - dragOffset.y, -0.38, 1.35);
+      const targetZ = THREE.MathUtils.clamp(vec.z - dragOffset.z, -0.5, 0.7);
 
       releaseVelocity
         .set(targetX - lastDragPos.x, targetY - lastDragPos.y, targetZ - lastDragPos.z)
@@ -664,22 +684,43 @@ function Band({
 
       band.current.geometry.setPoints(curve.getPoints(32));
 
-      // Gentle angular recovery only when rotated so resting state has zero jitter
-      const currentAng = card.current.angvel();
-      const currentRot = card.current.rotation();
-      ang.set(currentAng.x, currentAng.y, currentAng.z);
-      rot.set(currentRot.x, currentRot.y, currentRot.z);
+      // Stable quaternion-based yaw target: locks either front (+Z) or back (-Z) cleanly
+      if (!dragged) {
+        const rotRaw = card.current.rotation();
+        cardQuat.set(rotRaw.x, rotRaw.y, rotRaw.z, rotRaw.w);
+        frontWorld.set(0, 0, 1).applyQuaternion(cardQuat);
 
-      if (Math.abs(rot.y) > 0.002 || Math.abs(ang.y) > 0.002) {
-        const dampFactor = reducedMotion ? 0.45 : 0.22;
-        card.current.setAngvel(
-          {
-            x: ang.x,
-            y: ang.y - rot.y * dampFactor,
-            z: ang.z,
-          },
-          true
-        );
+        const lenXZ = Math.hypot(frontWorld.x, frontWorld.z);
+        if (lenXZ > 0.05) {
+          const fx = frontWorld.x / lenXZ;
+          const fz = frontWorld.z / lenXZ;
+          const tz = isFlipped ? -1 : 1;
+          const crossY = -fx * tz;
+          const dot = fz * tz;
+          let err = Math.atan2(crossY, dot);
+
+          // Break exact 180-degree symmetry in one consistent direction
+          if (Math.abs(err) > 3.12 && dot < -0.99) {
+            err = Math.PI;
+          }
+
+          const currentAng = card.current.angvel();
+          ang.set(currentAng.x, currentAng.y, currentAng.z);
+
+          if (Math.abs(err) > 0.004 || Math.abs(ang.y) > 0.004) {
+            const gain = reducedMotion ? 16 : 9.5;
+            const targetVelY = THREE.MathUtils.clamp(err * gain, -12, 12);
+            const blend = reducedMotion ? 0.55 : 0.24;
+            card.current.setAngvel(
+              {
+                x: ang.x,
+                y: THREE.MathUtils.lerp(ang.y, targetVelY, blend),
+                z: ang.z,
+              },
+              true
+            );
+          }
+        }
       }
     }
   });
@@ -688,6 +729,12 @@ function Band({
     e.stopPropagation();
     const target = e.target as HTMLElement | null;
     target?.setPointerCapture?.(e.pointerId);
+
+    pointerDownRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      time: performance.now(),
+    };
 
     if (!card.current) return;
     const t = card.current.translation();
@@ -703,14 +750,26 @@ function Band({
     target?.releasePointerCapture?.(e.pointerId);
     setDragged(false);
 
+    const down = pointerDownRef.current;
+    pointerDownRef.current = null;
+
+    if (down) {
+      const dist = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      const elapsed = performance.now() - down.time;
+      if (dist < 6 && elapsed < 350) {
+        onToggleFlip();
+        return;
+      }
+    }
+
     if (card.current) {
       card.current.wakeUp();
-      const impulseScale = 0.045;
+      const impulseScale = 0.042;
       card.current.applyImpulse(
         {
-          x: THREE.MathUtils.clamp(releaseVelocity.x * impulseScale, -1.6, 1.6),
-          y: THREE.MathUtils.clamp(releaseVelocity.y * impulseScale, -1.2, 1.2),
-          z: THREE.MathUtils.clamp(releaseVelocity.z * impulseScale, -0.8, 0.8),
+          x: THREE.MathUtils.clamp(releaseVelocity.x * impulseScale, -1.5, 1.5),
+          y: THREE.MathUtils.clamp(releaseVelocity.y * impulseScale, -1.1, 1.1),
+          z: THREE.MathUtils.clamp(releaseVelocity.z * impulseScale, -0.75, 0.75),
         },
         true
       );
@@ -727,7 +786,7 @@ function Band({
 
   return (
     <>
-      <group position={[0, 3.7, 0]}>
+      <group position={[0, 3.85, 0]}>
         <RigidBody ref={fixed} type="fixed" canSleep={false} colliders={false} />
 
         <RigidBody position={[0, -0.85, 0]} ref={j1} {...segmentProps}>
@@ -748,7 +807,7 @@ function Band({
           type={dragged ? "kinematicPosition" : "dynamic"}
           canSleep={false}
           colliders={false}
-          angularDamping={4.2}
+          angularDamping={4.4}
           linearDamping={3.6}
         >
           <CuboidCollider args={[0.83, 1.21, 0.04]} />
@@ -762,81 +821,83 @@ function Band({
             onPointerDown={handlePointerDown}
             onPointerUp={handlePointerUp}
           >
-            {/* Card Core Beveled Body */}
+            {/* Beveled graphite core (±0.020 total depth) */}
             <mesh geometry={cardCoreGeom} castShadow receiveShadow>
               <meshPhysicalMaterial
-                color="#1B1B20"
-                metalness={0.58}
+                color="#201E1B"
+                metalness={0.55}
                 roughness={0.34}
-                clearcoat={0.5}
-                clearcoatRoughness={0.25}
+                clearcoat={0.45}
+                clearcoatRoughness={0.26}
               />
             </mesh>
 
-            {/* Front Printed Pass Face */}
-            <mesh geometry={cardFaceGeom} position={[0, 0, 0.026]} castShadow>
+            {/* Front face flush at +0.0205 with subtle tilt-reactive iridescence */}
+            <mesh geometry={cardFaceGeom} position={[0, 0, CARD_FACE_Z]} castShadow>
               <meshPhysicalMaterial
-                map={frontTex}
-                metalness={0.05}
-                roughness={0.58}
-                clearcoat={0.22}
-                clearcoatRoughness={0.35}
+                map={textures.front}
+                metalness={0.08}
+                roughness={0.48}
+                clearcoat={0.36}
+                clearcoatRoughness={0.22}
+                iridescence={0.24}
+                iridescenceIOR={1.36}
+                iridescenceThicknessRange={[180, 420]}
                 polygonOffset
                 polygonOffsetFactor={-1}
                 polygonOffsetUnits={-1}
               />
             </mesh>
 
-            {/* Back Printed Pass Face */}
+            {/* Back face flush at -0.0205 */}
             <mesh
               geometry={cardFaceGeom}
-              position={[0, 0, -0.026]}
+              position={[0, 0, -CARD_FACE_Z]}
               rotation={[0, Math.PI, 0]}
               castShadow
             >
               <meshPhysicalMaterial
-                map={backTex}
-                metalness={0.05}
-                roughness={0.58}
-                clearcoat={0.22}
-                clearcoatRoughness={0.35}
+                map={textures.back}
+                metalness={0.08}
+                roughness={0.5}
+                clearcoat={0.32}
+                clearcoatRoughness={0.24}
+                iridescence={0.2}
+                iridescenceIOR={1.34}
+                iridescenceThicknessRange={[160, 380]}
                 polygonOffset
                 polygonOffsetFactor={-1}
                 polygonOffsetUnits={-1}
               />
             </mesh>
 
-            {/* Procedural Metallic Clip & Swivel Clasp Assembly */}
+            {/* Brushed dark metal clip & brass pin assembly */}
             <group position={[0, 1.22, 0]}>
-              {/* Clasp Grip Jaws */}
               <mesh position={[0, -0.03, 0]} castShadow>
                 <boxGeometry args={[0.26, 0.14, 0.075]} />
-                <meshStandardMaterial color="#3F3F46" metalness={0.86} roughness={0.24} />
+                <meshStandardMaterial color="#3B3833" metalness={0.86} roughness={0.26} />
               </mesh>
 
-              {/* Emerald Hardware Pin */}
               <mesh position={[0, -0.03, 0.042]} rotation={[Math.PI / 2, 0, 0]}>
                 <cylinderGeometry args={[0.024, 0.024, 0.014, 16]} />
-                <meshStandardMaterial color="#10B981" metalness={0.45} roughness={0.3} />
+                <meshStandardMaterial color="#C99A5B" metalness={0.72} roughness={0.28} />
               </mesh>
 
-              {/* Swivel Collar */}
               <mesh position={[0, 0.085, 0]} castShadow>
                 <cylinderGeometry args={[0.068, 0.082, 0.1, 20]} />
-                <meshStandardMaterial color="#52525B" metalness={0.88} roughness={0.2} />
+                <meshStandardMaterial color="#504C45" metalness={0.88} roughness={0.22} />
               </mesh>
 
-              {/* Split Keyring Loop */}
               <mesh position={[0, 0.18, 0]} rotation={[0, Math.PI / 2, 0]} castShadow>
                 <torusGeometry args={[0.072, 0.016, 14, 32]} />
-                <meshStandardMaterial color="#D4D4D8" metalness={0.92} roughness={0.18} />
+                <meshStandardMaterial color="#C8C4BB" metalness={0.92} roughness={0.2} />
               </mesh>
             </group>
           </group>
         </RigidBody>
       </group>
 
-      {/* Woven Lanyard Band MeshLine */}
+      {/* Woven strap */}
       <mesh ref={band}>
         <meshLineGeometry />
         <meshLineMaterial
@@ -846,7 +907,7 @@ function Band({
           depthWrite={true}
           resolution={[size.width, size.height]}
           useMap={1}
-          map={bandTex}
+          map={textures.band}
           repeat={[-3, 1]}
           lineWidth={0.76}
         />
@@ -855,73 +916,121 @@ function Band({
   );
 }
 
-function FallbackBadgeCard() {
+function FallbackBadgeCard({
+  isFlipped,
+  onToggleFlip,
+  lang,
+}: {
+  isFlipped: boolean;
+  onToggleFlip: () => void;
+  lang: Lang;
+}) {
+  const isId = lang === "id";
   return (
-    <div className="flex h-full w-full items-center justify-center p-6">
-      <div className="w-full max-w-[300px] rounded-2xl border border-[#27272A] bg-[#141417] p-6 shadow-[0_20px_50px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.05)]">
-        <div className="mx-auto mb-5 h-2.5 w-16 rounded-full border border-[#27272A] bg-[#09090B]" />
-        <div className="flex items-center justify-between border-b border-[#27272A] pb-4">
-          <div className="flex items-center gap-2.5">
-            <span
-              className="grid grid-cols-5 gap-[2px]"
-              aria-hidden="true"
-            >
-              {[
-                0, 1, 0, 1, 0,
-                1, 0, 1, 0, 1,
-                0, 1, 2, 1, 0,
-                1, 0, 1, 0, 1,
-                0, 1, 0, 1, 0,
-              ].map((cell, idx) => (
-                <span
-                  key={idx}
-                  className={
-                    cell === 2
-                      ? "h-1.5 w-1.5 bg-[#10B981]"
-                      : cell === 1
-                        ? "h-1.5 w-1.5 bg-[#F4F4F5]"
-                        : "h-1.5 w-1.5 bg-transparent"
-                  }
+    <div className="flex h-full w-full flex-col items-center justify-center px-4 py-8">
+      <div className="w-full max-w-[300px]" style={{ perspective: "1000px" }}>
+        <button
+          type="button"
+          onClick={onToggleFlip}
+          aria-pressed={isFlipped}
+          aria-label={
+            isFlipped
+              ? isId
+                ? "Lihat sisi depan kartu"
+                : "Show front of pass"
+              : isId
+                ? "Lihat sisi belakang kartu"
+                : "Inspect back of pass"
+          }
+          className={`preserve-3d focus-ring relative block w-full cursor-pointer rounded-2xl text-left transition-transform duration-500 ${
+            isFlipped ? "rotate-y-180" : ""
+          }`}
+        >
+          {/* Front */}
+          <div className="backface-hidden rounded-2xl border border-[#2E2C28] bg-[#141312] p-6 shadow-[0_24px_48px_rgba(0,0,0,0.55)]">
+            <div className="mx-auto mb-5 h-2.5 w-16 rounded-full border border-[#2E2C28] bg-[#0B0B0C]" />
+            <div className="flex items-center justify-between gap-2 pb-4">
+              <span className="font-mono text-xs font-medium text-[#ECEBE6]">
+                @KrakenAura
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-xs text-[#C9C6BE]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#3E7B5E]" aria-hidden="true" />
+                {isId ? "Terbuka untuk proyek" : "Open for work"}
+              </span>
+            </div>
+
+            <div className="py-4">
+              <p className="text-2xl font-bold tracking-tight text-[#ECEBE6]">
+                Abdul Karim
+              </p>
+              <p className="mt-1 text-sm text-[#A3A098]">
+                Web Developer · Lumen Studio
+              </p>
+              <p className="mt-2 font-mono text-xs text-[#C99A5B]">
+                Indonesia · UTC+8
+              </p>
+            </div>
+
+            <div className="mt-3 flex items-center gap-4 pt-3">
+              <svg
+                viewBox={`-2.5 -2.5 ${KRAKENAURA_QR_SIZE + 5} ${KRAKENAURA_QR_SIZE + 5}`}
+                className="h-20 w-20 shrink-0 rounded-lg bg-[#F5F4F0] p-1"
+                role="img"
+                aria-label={
+                  isId
+                    ? "Kode QR menuju https://krakenaura.github.io"
+                    : "QR code linking to https://krakenaura.github.io"
+                }
+              >
+                <rect
+                  x="-2.5"
+                  y="-2.5"
+                  width={KRAKENAURA_QR_SIZE + 5}
+                  height={KRAKENAURA_QR_SIZE + 5}
+                  fill="#F5F4F0"
                 />
-              ))}
-            </span>
-            <span className="font-mono text-xs font-semibold text-[#F4F4F5]">
-              @KrakenAura
-            </span>
+                <path fill="#0B0B0C" d={KRAKENAURA_QR_PATH} shapeRendering="crispEdges" />
+              </svg>
+              <div className="min-w-0">
+                <p className="text-xs text-[#A3A098]">
+                  {isId ? "Tautan portofolio" : "Portfolio link"}
+                </p>
+                <p className="mt-0.5 truncate font-mono text-xs text-[#ECEBE6]">
+                  krakenaura.github.io
+                </p>
+              </div>
+            </div>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[10px] font-medium text-emerald-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
-            AVAILABLE
-          </span>
-        </div>
 
-        <div className="py-5">
-          <p className="font-mono text-[10px] tracking-wider text-[#71717A]">
-            ENGINEER PASS // 01
-          </p>
-          <p className="mt-1.5 text-xl font-bold tracking-tight text-[#F4F4F5]">
-            ABDUL KARIM
-          </p>
-          <p className="mt-1 text-sm text-[#A1A1AA]">
-            Web Developer · AI-Augmented Builder
-          </p>
-          <p className="mt-2 font-mono text-xs text-[#71717A]">Indonesia · UTC+7</p>
-        </div>
-
-        <div className="rounded-xl border border-[#27272A] bg-[#0F0F12] p-3">
-          <p className="font-mono text-[10px] text-[#71717A]">CORE STACK</p>
-          <p className="mt-1 font-mono text-xs text-[#E4E4E7]">
-            PHP · Laravel · JS · MySQL · Figma
-          </p>
-          <p className="mt-1 font-mono text-[11px] text-[#34D399]">
-            + AI Workflows: Next.js · Kotlin · Python
-          </p>
-        </div>
-
-        <div className="mt-5 flex items-center justify-between border-t border-[#27272A] pt-4 font-mono text-[11px] text-[#A1A1AA]">
-          <span>krakenaura.github.io</span>
-          <span className="text-[#10B981]">KA-01</span>
-        </div>
+          {/* Back */}
+          <div className="backface-hidden rotate-y-180 absolute inset-0 flex flex-col justify-between rounded-2xl border border-[#2E2C28] bg-[#11100E] p-6 shadow-[0_24px_48px_rgba(0,0,0,0.55)]">
+            <div className="h-8 w-full rounded bg-[#1D1B18]" aria-hidden="true" />
+            <div>
+              <div className="flex items-center gap-2.5">
+                <svg
+                  viewBox="0 0 100 100"
+                  className="h-7 w-7 shrink-0"
+                  aria-hidden="true"
+                >
+                  <path fill="#ECEBE6" d={LUMEN_PATH_MAIN} />
+                  <path fill="#3B82F6" d={LUMEN_PATH_PRISM} />
+                </svg>
+                <p className="text-lg font-semibold text-[#ECEBE6]">Lumen Studio</p>
+              </div>
+              <p className="mt-3 text-xs text-[#7FB99B]">Core stack</p>
+              <p className="mt-1 font-mono text-xs text-[#ECEBE6]">
+                PHP · Laravel · JS · MySQL · Figma
+              </p>
+              <p className="mt-3 text-xs text-[#C99A5B]">AI-augmented</p>
+              <p className="mt-1 font-mono text-xs text-[#ECEBE6]">
+                Next.js · Kotlin · Python
+              </p>
+            </div>
+            <p className="font-mono text-xs text-[#A3A098]">
+              akarim18641@gmail.com
+            </p>
+          </div>
+        </button>
       </div>
     </div>
   );
@@ -965,83 +1074,133 @@ function detectWebGLSupport(): boolean {
 }
 
 export default function LanyardBadge() {
+  const { lang } = useLanguage();
   const [webglReady] = useState<boolean>(() => detectWebGLSupport());
   const [cursor, setCursor] = useState<"auto" | "grab" | "grabbing">("auto");
+  const [isFlipped, setIsFlipped] = useState(false);
   const [reducedMotion] = useState<boolean>(() =>
     typeof window !== "undefined"
       ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
       : false
   );
 
-  if (!webglReady) {
-    return <FallbackBadgeCard />;
-  }
+  const handleToggleFlip = useCallback(() => {
+    setIsFlipped((prev) => !prev);
+  }, []);
+
+  const flipLabel = isFlipped
+    ? lang === "id"
+      ? "Lihat depan"
+      : "Show front"
+    : lang === "id"
+      ? "Lihat sisi belakang"
+      : "Inspect back";
+  const dragHint =
+    lang === "id"
+      ? "Tarik untuk ayun · Klik untuk balik"
+      : "Drag to swing · Click to flip";
 
   return (
-    <CanvasErrorBoundary fallback={<FallbackBadgeCard />}>
-      <div
-        className="relative h-full w-full select-none"
-        style={{ cursor }}
-      >
-        <Canvas
-          camera={{ position: [0, 0.08, 5.7], fov: 32 }}
-          dpr={[1, 2]}
-          gl={{ alpha: true, antialias: true }}
-          onCreated={({ gl }) => {
-            gl.setClearColor(0x000000, 0);
-          }}
-        >
-          <ambientLight intensity={Math.PI * 0.7} />
-          <directionalLight position={[3, 4, 5]} intensity={1.1} />
-
-          <Suspense fallback={null}>
-            <Physics
-              interpolate
-              gravity={[0, -32, 0]}
-              timeStep={1 / 60}
+    <div className="relative flex h-full w-full flex-col">
+      <div className="relative min-h-[430px] flex-1 sm:min-h-[490px] lg:min-h-[540px]">
+        {!webglReady ? (
+          <FallbackBadgeCard
+            isFlipped={isFlipped}
+            onToggleFlip={handleToggleFlip}
+            lang={lang}
+          />
+        ) : (
+          <CanvasErrorBoundary
+            fallback={
+              <FallbackBadgeCard
+                isFlipped={isFlipped}
+                onToggleFlip={handleToggleFlip}
+                lang={lang}
+              />
+            }
+          >
+            <div
+              className="relative h-full w-full select-none lg:-mx-24 lg:w-[calc(100%+12rem)]"
+              style={{ cursor }}
             >
-              <Band reducedMotion={reducedMotion} onCursorChange={setCursor} />
-            </Physics>
-          </Suspense>
+              <Canvas
+                camera={{ position: [0, 0.0, 5.85], fov: 32 }}
+                dpr={[1, 2]}
+                gl={{ alpha: true, antialias: true }}
+                onCreated={({ gl }) => {
+                  gl.setClearColor(0x000000, 0);
+                }}
+              >
+                <ambientLight intensity={Math.PI * 0.65} color="#F7F3EC" />
+                <directionalLight position={[3, 4, 5]} intensity={1.15} color="#FFF8EE" />
+                <directionalLight position={[-4, 1, 2]} intensity={0.45} color="#DCE8E1" />
 
-          <Environment blur={0.75}>
-            <Lightformer
-              intensity={2.2}
-              color="#FFFFFF"
-              position={[0, -1, 5]}
-              rotation={[0, 0, Math.PI / 3]}
-              scale={[100, 0.12, 1]}
-            />
-            <Lightformer
-              intensity={2.6}
-              color="#FFFFFF"
-              position={[-1, -1, 1]}
-              rotation={[0, 0, Math.PI / 3]}
-              scale={[100, 0.12, 1]}
-            />
-            <Lightformer
-              intensity={2.8}
-              color="#E4E4E7"
-              position={[1, 1, 1]}
-              rotation={[0, 0, Math.PI / 3]}
-              scale={[100, 0.12, 1]}
-            />
-            <Lightformer
-              intensity={6.5}
-              color="#FFFFFF"
-              position={[-8, 0, 12]}
-              rotation={[0, Math.PI / 3, Math.PI / 3]}
-              scale={[100, 8, 1]}
-            />
-          </Environment>
-        </Canvas>
+                <Suspense fallback={null}>
+                  <Physics interpolate gravity={[0, -32, 0]} timeStep={1 / 60}>
+                    <Band
+                      reducedMotion={reducedMotion}
+                      isFlipped={isFlipped}
+                      onToggleFlip={handleToggleFlip}
+                      onCursorChange={setCursor}
+                    />
+                  </Physics>
+                </Suspense>
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
-          <span className="rounded-full border border-[#27272A] bg-[#09090B]/85 px-3 py-1 font-mono text-[11px] tracking-wide text-[#A1A1AA]">
-            Drag or flick the pass
-          </span>
-        </div>
+                <Environment blur={0.75}>
+                  <Lightformer
+                    intensity={2.2}
+                    color="#FFF8EC"
+                    position={[0, -1, 5]}
+                    rotation={[0, 0, Math.PI / 3]}
+                    scale={[100, 0.14, 1]}
+                  />
+                  <Lightformer
+                    intensity={2.3}
+                    color="#E5E1D8"
+                    position={[-1.5, -1, 1.2]}
+                    rotation={[0, 0, Math.PI / 3]}
+                    scale={[100, 0.14, 1]}
+                  />
+                  <Lightformer
+                    intensity={2.0}
+                    color="#C99A5B"
+                    position={[2, 1.2, 1.5]}
+                    rotation={[0, 0, -Math.PI / 4]}
+                    scale={[80, 0.16, 1]}
+                  />
+                  <Lightformer
+                    intensity={1.6}
+                    color="#7FB99B"
+                    position={[-2.5, 1.6, 1]}
+                    rotation={[0, 0, Math.PI / 4]}
+                    scale={[80, 0.14, 1]}
+                  />
+                  <Lightformer
+                    intensity={5.8}
+                    color="#FFFFFF"
+                    position={[-8, 0, 12]}
+                    rotation={[0, Math.PI / 3, Math.PI / 3]}
+                    scale={[100, 8, 1]}
+                  />
+                </Environment>
+              </Canvas>
+            </div>
+          </CanvasErrorBoundary>
+        )}
       </div>
-    </CanvasErrorBoundary>
+
+      {/* Quiet accessible flip control below the free-hanging stage */}
+      <div className="flex flex-wrap items-center justify-center gap-3 pb-4 pt-1">
+        <button
+          type="button"
+          onClick={handleToggleFlip}
+          aria-pressed={isFlipped}
+          className="focus-ring inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-full border border-[#2C2A26] bg-[#131315] px-4 text-[13px] font-medium text-[#ECEBE6] transition-colors hover:border-[#43403A] hover:bg-[#1B1A18]"
+        >
+          {flipLabel}
+        </button>
+        <span className="text-[13px] text-[#8B877F]">{dragHint}</span>
+      </div>
+    </div>
   );
 }

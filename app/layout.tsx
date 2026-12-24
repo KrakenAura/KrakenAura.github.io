@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { LanguageProvider } from "@/components/LanguageProvider";
 import Navbar from "@/components/Navbar";
 import "./globals.css";
 
@@ -18,14 +19,14 @@ const jetBrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "KrakenAura — Abdul Karim | Full-Stack Web, Mobile & AI Systems Builder",
+  title: "Abdul Karim — Web Developer & Lumen Studio",
   description:
-    "Portfolio of Abdul Karim (@KrakenAura) — building full-stack web apps, offline-first native Android software, and local-first multi-agent AI workflows from Indonesia.",
+    "Portfolio of Abdul Karim (@KrakenAura), a web developer grounded in PHP, Laravel, JavaScript, MySQL, and Figma who ships modern web apps, Android tools, and brand sites with Lumen Studio.",
   metadataBase: new URL("https://krakenaura.github.io"),
   openGraph: {
-    title: "KrakenAura — Abdul Karim",
+    title: "Abdul Karim — Web Developer & Lumen Studio",
     description:
-      "Full-Stack Web, Mobile & AI Systems Builder. Next.js, TypeScript, Kotlin, Python, Bun.",
+      "PHP, Laravel, JavaScript, MySQL, and Figma foundations paired with AI-augmented shipping for web apps, offline-first Android software, and commercial sites.",
     url: "https://krakenaura.github.io",
     siteName: "KrakenAura",
     type: "website",
@@ -33,7 +34,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#09090B",
+  themeColor: "#0B0B0C",
   colorScheme: "dark",
 };
 
@@ -43,9 +44,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${plusJakartaSans.variable} ${jetBrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-[#09090B] text-[#F4F4F5] selection:bg-emerald-500/20 selection:text-emerald-200">
-        <Navbar />
-        {children}
+      <body className="flex min-h-full flex-col bg-[#0B0B0C] text-[#ECEBE6] selection:bg-[#3E7B5E]/35 selection:text-[#ECEBE6]">
+        <LanguageProvider>
+          <Navbar />
+          {children}
+        </LanguageProvider>
       </body>
     </html>
   );

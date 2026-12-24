@@ -1,26 +1,34 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useLanguage } from "./LanguageProvider";
+
+function LanyardFallbackLoading() {
+  const { lang } = useLanguage();
+  const label =
+    lang === "id" ? "Memuat kartu interaktif…" : "Loading interactive pass…";
+
+  return (
+    <div
+      className="flex h-full min-h-[460px] w-full flex-col items-center justify-center gap-3 py-8 sm:min-h-[520px]"
+      aria-label={label}
+    >
+      <div className="h-[310px] w-[212px] rounded-2xl border border-[#262523] bg-[#131315] p-5">
+        <div className="mx-auto mb-5 h-2 w-12 rounded-full bg-[#262523]" />
+        <div className="h-3 w-20 rounded bg-[#262523]" />
+        <div className="mt-8 h-6 w-28 rounded bg-[#2E2C28]" />
+        <div className="mt-2 h-6 w-24 rounded bg-[#2E2C28]" />
+        <div className="mt-4 h-3 w-36 rounded bg-[#262523]" />
+        <div className="mt-10 h-16 w-16 rounded-lg bg-[#1D1C19]" />
+      </div>
+      <span className="text-[13px] text-[#8B877F]">{label}</span>
+    </div>
+  );
+}
 
 const LanyardBadge = dynamic(() => import("./LanyardBadge"), {
   ssr: false,
-  loading: () => (
-    <div
-      className="flex h-full w-full flex-col items-center justify-center gap-3"
-      aria-label="Loading interactive 3D pass"
-    >
-      <div className="h-[290px] w-[200px] rounded-2xl border border-[#27272A] bg-[#141417] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-        <div className="mx-auto mb-5 h-2 w-12 rounded-full bg-[#27272A]" />
-        <div className="h-3 w-24 rounded bg-[#27272A]/80" />
-        <div className="mt-6 h-5 w-36 rounded bg-[#27272A]" />
-        <div className="mt-2 h-3 w-28 rounded bg-[#27272A]/70" />
-        <div className="mt-10 h-14 w-full rounded-xl bg-[#0F0F12] border border-[#27272A]" />
-      </div>
-      <span className="font-mono text-[11px] text-[#71717A]">
-        Initializing physics stage…
-      </span>
-    </div>
-  ),
+  loading: () => <LanyardFallbackLoading />,
 });
 
 export default function LanyardWrapper() {
