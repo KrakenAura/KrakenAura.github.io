@@ -66,7 +66,7 @@ export default function MobileScreenShowcase({
         </div>
 
         {/* Desktop: asymmetric 3-screen editorial spread showing full uncropped UI */}
-        <div className="hidden items-end justify-end gap-5 md:flex lg:gap-6">
+        <div className="hidden items-end justify-center gap-5 md:flex lg:justify-end lg:gap-6">
           {lobby && (
             <figure className="w-[30%] max-w-[206px] pb-6">
               <div className="phone-frame">
