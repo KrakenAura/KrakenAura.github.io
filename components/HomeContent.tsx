@@ -381,21 +381,15 @@ export default function HomeContent() {
                 </div>
               )}
 
-              <div className="mt-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-                <div className="space-y-1.5">
-                  <p className="text-[15px] text-[#DDD6CA]">{activeStudioProject.summary}</p>
+              <div className="mt-8 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+                <div className="min-w-0 max-w-xl space-y-1.5">
+                  <p className="text-[15px] leading-[1.6] text-[#DDD6CA]">{activeStudioProject.summary}</p>
                   <p className="font-mono text-[13px] text-[#A3A098]">
                     {activeStudioProject.stack.join(" · ")}
                   </p>
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-3.5">
-                  <CaseStudyTrigger
-                    projectId={activeStudioMeta.id}
-                    className="focus-ring inline-flex h-11 cursor-pointer items-center justify-center rounded-lg border border-[#2F2D29] px-5 text-[14px] font-medium text-[#ECEBE6] transition-colors hover:border-[#49453E]"
-                  >
-                    {copy.readCaseStudy}
-                  </CaseStudyTrigger>
                   <a
                     href={activeStudioMeta.url}
                     target="_blank"
@@ -406,7 +400,7 @@ export default function HomeContent() {
                     <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                   </a>
                   <CaseStudyTrigger
-                    projectId="lumen-nara"
+                    projectId={activeStudioMeta.id}
                     className="focus-ring inline-flex h-11 cursor-pointer items-center justify-center rounded-lg border border-[#2F2D29] px-5 text-[14px] font-medium text-[#ECEBE6] transition-colors hover:border-[#49453E]"
                   >
                     {copy.readCaseStudy}
