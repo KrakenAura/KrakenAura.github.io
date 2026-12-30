@@ -3,7 +3,10 @@ import type { Lang } from "@/components/LanguageProvider";
 export type ProjectId =
   | "rotera"
   | "kura"
+  | "lumen-studio"
   | "lumen-nara"
+  | "nara-pos"
+  | "lumen-bimbel"
   | "agentic-hub";
 
 export interface ProjectScreen {
@@ -53,7 +56,10 @@ export const SITE_LINKS = {
   email: "akarim18641@gmail.com",
   github: "https://github.com/KrakenAura",
   linkedin: "https://www.linkedin.com/in/abdulkarim49/",
-  naraLive: "https://nara-coffee-space.lumenstudio4749.workers.dev/",
+  lumenLive: "https://lumenstudio.id/",
+  naraLive: "https://nara.lumenstudio.id/",
+  posLive: "https://pos.lumenstudio.id/",
+  bimbelLive: "https://bimbel.lumenstudio.id/",
   portfolio: "https://krakenaura.github.io",
 } as const;
 
@@ -157,23 +163,58 @@ export const PROJECTS: readonly ProjectItem[] = [
     ],
   },
   {
+    id: "lumen-studio",
+    name: "Lumen Studio",
+    year: "2026",
+    role: "Studio flagship & web",
+    category: "Agency & product studio",
+    summary:
+      "Commercial web and operational systems studio for Indonesian SMEs, featuring transparent tier anchors, an interactive slide-over spec drawer, and live product demos.",
+    problem:
+      "Small business owners often hesitate to inquire with agencies due to hidden pricing, vague timelines, and static brochure sites that lack real operational proof.",
+    solution:
+      "An editorial Neo-Swiss website with single-CTA hero focus, full-bleed commitment bands, an asymmetric 3-project spread, and a slide-over drawer for packages and FAQs.",
+    notes: [
+      "Clear three-tier pricing structure covering static company profiles, CMS websites, and custom operational apps.",
+      "Interactive slide-over drawer with hash routing (#paket, #faq) keeps the main scroll editorial and uncluttered.",
+      "Hosted statically at the edge on Cloudflare with zero runtime overhead.",
+    ],
+    stack: ["HTML5", "CSS3", "JavaScript", "Cloudflare"],
+    primaryLinkLabel: "Visit live site",
+    primaryLinkUrl: SITE_LINKS.lumenLive,
+    secondaryLinkLabel: "Open GitHub",
+    secondaryLinkUrl: SITE_LINKS.github,
+    visualKind: "desktop-browser",
+    tone: "warm",
+    screens: [
+      {
+        id: "hero",
+        label: "lumenstudio.id",
+        src: "/projects/lumen-studio-v5.png",
+        alt: "Lumen Studio flagship website showing Neo-Swiss editorial typography and dark commitment band",
+        width: 1440,
+        height: 900,
+      },
+    ],
+  },
+  {
     id: "lumen-nara",
     name: "NARA Coffee & Space",
     year: "2026",
-    role: "Lumen Studio flagship build",
+    role: "Editorial brand & web",
     category: "Brand & website",
     summary:
-      "Editorial multi-page website built through Lumen Studio for a coffee and coworking space in Malang, deployed as static pages on Cloudflare.",
+      "Editorial multi-page website built through Lumen Studio for a coffee and coworking space in Malang, featuring a build-time OpenStreetMap architectural map and curated space spreads.",
     problem:
       "Cafes and shared workspaces often rely on slow link-in-bio pages that fail to explain seating, power outlets, Wi-Fi, opening hours, or room reservations clearly.",
     solution:
-      "A calm editorial site with warm paper surfaces, clear opening hours and location details above the fold, dedicated menu and space pages, and fast static edge delivery.",
+      "A calm editorial site with warm paper surfaces, height-locked magazine spreads, an adaptive dark header, a custom OSM road map of Soekarno-Hatta Malang, and fast static edge delivery.",
     notes: [
-      "Lumen Studio is the active web and brand studio Abdul runs for cafes and local businesses.",
-      "NARA Coffee & Space is its flagship live showcase, covering story, menu, spaces, agenda, and visit guides.",
+      "Includes 6 curated pages covering story, 17-item filterable menu, height-locked gallery spreads, events, and visit guide.",
+      "Architectural SVG map projected from real Malang OpenStreetMap road data at build time with zero runtime fetch.",
       "Delivered as lightweight static pages hosted on Cloudflare.",
     ],
-    stack: ["Next.js", "Cloudflare Pages", "Editorial UI"],
+    stack: ["HTML5", "CSS3", "JavaScript", "Cloudflare"],
     primaryLinkLabel: "Visit live site",
     primaryLinkUrl: SITE_LINKS.naraLive,
     secondaryLinkLabel: "Open GitHub",
@@ -183,11 +224,81 @@ export const PROJECTS: readonly ProjectItem[] = [
     screens: [
       {
         id: "hero",
-        label: "Landing page",
+        label: "nara.lumenstudio.id",
         src: "/projects/lumen-nara.png",
-        alt: "NARA Coffee and Space landing page built by Lumen Studio showing warm editorial typography, workspace photography, hours, and booking links",
-        width: 1262,
-        height: 720,
+        alt: "NARA Coffee and Space v5 landing page showing warm editorial typography, workspace photography, hours, and slim navigation",
+        width: 1440,
+        height: 900,
+      },
+    ],
+  },
+  {
+    id: "nara-pos",
+    name: "NARA POS",
+    year: "2026",
+    role: "Full-stack web app",
+    category: "POS & inventory system",
+    summary:
+      "Full-stack cafe point-of-sale and inventory/COGS control web application built on Cloudflare Workers, D1 SQLite, and Drizzle ORM with 58mm/80mm thermal receipt printing.",
+    problem:
+      "Independent cafes lose track of ingredient stock, cash drawer totals, and per-item margins when relying on manual notes or expensive transaction-fee POS apps.",
+    solution:
+      "A responsive cashier and owner web app with category filtering, quick out-of-stock toggles, atomic stock deduction, locked cash-drawer counting, and thermal receipt printing.",
+    notes: [
+      "Supports cashier and owner role views, PB1 tax toggle, discounts, and Tunai/QRIS/Transfer/EDC payments.",
+      "Tracks COGS and gross margin per item with CSV export for daily shift closing.",
+      "Runs serverlessly on Cloudflare Workers + D1 SQLite with Drizzle ORM.",
+    ],
+    stack: ["React", "TypeScript", "Cloudflare Workers", "D1", "Drizzle"],
+    primaryLinkLabel: "Visit live app",
+    primaryLinkUrl: SITE_LINKS.posLive,
+    secondaryLinkLabel: "Open GitHub",
+    secondaryLinkUrl: SITE_LINKS.github,
+    visualKind: "desktop-browser",
+    tone: "warm",
+    screens: [
+      {
+        id: "hero",
+        label: "pos.lumenstudio.id",
+        src: "/projects/nara-pos.png",
+        alt: "NARA POS cashier interface showing espresso menu grid, out-of-stock toggles, and active order cart",
+        width: 1440,
+        height: 900,
+      },
+    ],
+  },
+  {
+    id: "lumen-bimbel",
+    name: "Lumen Bimbel",
+    year: "2026",
+    role: "Multi-role SaaS platform",
+    category: "Academic operations",
+    summary:
+      "Multi-role tutoring center management platform for Admins, Tutors, Students/Parents, and public admissions (PPDB), built with React, Cloudflare Workers, and D1.",
+    problem:
+      "Local tutoring centers struggle with clashing room schedules, manual SPP tuition verification in chat threads, and scattered tutor honorarium calculations.",
+    solution:
+      "A unified operational portal with conflict-free weekly scheduling, SPP billing and payment verification, tutor honorarium tracking, cashbook ledger, and online PPDB registration.",
+    notes: [
+      "Four dedicated role portals (Admin, Tutor, Student/Parent, Public PPDB) backed by session authentication.",
+      "Tracks monthly cash inflows, outflows, pending tutor payouts, and tuition proof verification in one place.",
+      "Built on React, TypeScript, Tailwind CSS, Cloudflare Workers, D1, and Drizzle ORM.",
+    ],
+    stack: ["React", "TypeScript", "Cloudflare Workers", "D1", "Drizzle"],
+    primaryLinkLabel: "Visit live app",
+    primaryLinkUrl: SITE_LINKS.bimbelLive,
+    secondaryLinkLabel: "Open GitHub",
+    secondaryLinkUrl: SITE_LINKS.github,
+    visualKind: "desktop-browser",
+    tone: "neutral",
+    screens: [
+      {
+        id: "hero",
+        label: "bimbel.lumenstudio.id",
+        src: "/projects/lumen-bimbel.png",
+        alt: "Lumen Bimbel admin operational summary showing active students, PPDB intake, tuition verification, and cashflow metrics",
+        width: 1440,
+        height: 900,
       },
     ],
   },
@@ -269,27 +380,90 @@ const PROJECT_COPY_ID: Record<ProjectId, LocalizedProjectFields> = {
       recurring: "Layar tagihan rutin Kura yang menampilkan Netflix Family, Home Fiber, dan peringatan saldo GoPay tidak mencukupi",
     },
   },
+  "lumen-studio": {
+    role: "Website utama studio",
+    category: "Agency & product studio",
+    summary:
+      "Website komersial Lumen Studio untuk UMKM Indonesia, menampilkan jangkar harga transparan, panel geser rincian paket, dan portofolio aplikasi aktif.",
+    problem:
+      "Pemilik usaha sering ragu menghubungi vendor karena harga tertutup, estimasi tidak jelas, dan situs brosur yang minim bukti sistem nyata.",
+    solution:
+      "Situs editorial Neo-Swiss dengan fokus satu tombol aksi utama, pita komitmen penuh layar, tata letak studi kasus asimetris, dan panel geser rincian paket serta FAQ.",
+    notes: [
+      "Struktur tiga paket jelas mulai dari profil usaha statis, CMS dinamis, hingga sistem operasional khusus.",
+      "Panel geser interaktif dengan rute hash (#paket, #faq) menjaga alur halaman utama tetap ringkas.",
+      "Dirilis sebagai halaman statis cepat di jaringan edge Cloudflare.",
+    ],
+    primaryLinkLabel: "Kunjungi situs",
+    secondaryLinkLabel: "Buka GitHub",
+    screenLabels: { hero: "lumenstudio.id" },
+    screenAlts: {
+      hero: "Halaman utama Lumen Studio v5 dengan tipografi editorial Neo-Swiss dan pita komitmen gelap",
+    },
+  },
   "lumen-nara": {
-    role: "Karya unggulan Lumen Studio",
+    role: "Brand & web editorial",
     category: "Brand & website",
     summary:
-      "Situs editorial multi-halaman yang dibangun melalui Lumen Studio untuk kafe dan ruang kerja di Malang, dirilis sebagai halaman statis di Cloudflare.",
+      "Situs editorial multi-halaman buatan Lumen Studio untuk kafe dan ruang kerja di Malang, dilengkapi peta jalan arsitektural OpenStreetMap dan galeri terkurasi.",
     problem:
       "Kafe dan ruang kerja bersama sering mengandalkan halaman link-in-bio yang lambat dan kurang jelas menampilkan fasilitas duduk, stopkontak, Wi-Fi, jam buka, atau reservasi.",
     solution:
-      "Situs editorial tenang dengan nuansa kertas hangat, jam buka dan lokasi langsung terlihat di bagian atas, halaman menu dan ruang terpisah, serta pengiriman statis cepat.",
+      "Situs editorial tenang bernuansa kertas hangat, galeri rata-tinggi, header adaptif pada bagian gelap, peta jalan asli kawasan Soekarno-Hatta Malang, serta pengiriman statis cepat.",
     notes: [
-      "Lumen Studio adalah studio web dan brand aktif yang dijalankan Abdul untuk kafe dan bisnis lokal.",
-      "NARA Coffee & Space adalah etalase utama yang mencakup cerita brand, menu, ruang, agenda, dan panduan kunjungan.",
+      "Mencakup 6 halaman terkurasi: cerita brand, 17 menu dengan filter, galeri ruang, agenda, dan panduan kunjungan.",
+      "Peta SVG arsitektural diproyeksikan dari data jalan OpenStreetMap Malang saat build tanpa fetch runtime.",
       "Dikirim sebagai halaman statis ringan yang di-host di Cloudflare.",
     ],
     primaryLinkLabel: "Kunjungi situs",
     secondaryLinkLabel: "Buka GitHub",
     screenLabels: {
-      hero: "Halaman utama",
+      hero: "nara.lumenstudio.id",
     },
     screenAlts: {
-      hero: "Halaman utama NARA Coffee & Space buatan Lumen Studio dengan tipografi editorial hangat, foto ruang kerja, jam buka, dan tautan reservasi",
+      hero: "Halaman utama NARA Coffee & Space v5 buatan Lumen Studio dengan tipografi editorial hangat, foto ruang kerja, jam buka, dan navigasi ringkas",
+    },
+  },
+  "nara-pos": {
+    role: "Aplikasi web full-stack",
+    category: "Sistem kasir & stok",
+    summary:
+      "Aplikasi web kasir (POS) dan kendali stok/HPP untuk kedai kopi di Cloudflare Workers, D1 SQLite, dan Drizzle ORM dengan cetak struk thermal 58mm/80mm.",
+    problem:
+      "Kedai kopi independen kerap kehilangan jejak stok bahan, selisih kas laci, dan margin per menu saat memakai catatan manual atau aplikasi POS berpotongan per transaksi.",
+    solution:
+      "Aplikasi kasir dan owner responsif dengan filter kategori, tombol tandai habis cepat, pengurangan stok atomik, hitung laci terkunci, serta cetak struk thermal.",
+    notes: [
+      "Mendukung peran kasir dan owner, pajak PB1 opsional, diskon, serta pembayaran Tunai/QRIS/Transfer/EDC.",
+      "Menghitung HPP dan margin kotor per menu beserta ekspor CSV tutup kasir harian.",
+      "Berjalan serverless di Cloudflare Workers + D1 SQLite dengan Drizzle ORM.",
+    ],
+    primaryLinkLabel: "Buka aplikasi",
+    secondaryLinkLabel: "Buka GitHub",
+    screenLabels: { hero: "pos.lumenstudio.id" },
+    screenAlts: {
+      hero: "Antarmuka kasir NARA POS menampilkan grid menu kopi, tombol tandai habis, dan keranjang pesanan aktif",
+    },
+  },
+  "lumen-bimbel": {
+    role: "Platform SaaS multi-peran",
+    category: "Operasional bimbingan belajar",
+    summary:
+      "Platform manajemen bimbingan belajar untuk Admin, Tentor, Siswa/Orang Tua, dan pendaftaran PPDB publik berbasis React, Cloudflare Workers, dan D1.",
+    problem:
+      "Lembaga bimbel lokal sering kesulitan mengatur jadwal ruang tanpa bentrok, memverifikasi bukti transfer SPP di grup chat, dan merekap honor tentor.",
+    solution:
+      "Portal operasional terpadu dengan jadwal mingguan anti-bentrok, tagihan dan verifikasi SPP, rekap honor tentor, buku kas, serta halaman pendaftaran PPDB daring.",
+    notes: [
+      "Empat portal peran terpisah (Admin, Tentor, Siswa/Ortu, PPDB Publik) dengan autentikasi sesi.",
+      "Memantau arus kas masuk/keluar bulanan, honor tertunda, dan bukti SPP dalam satu dasbor.",
+      "Dibangun dengan React, TypeScript, Tailwind CSS, Cloudflare Workers, D1, dan Drizzle ORM.",
+    ],
+    primaryLinkLabel: "Buka aplikasi",
+    secondaryLinkLabel: "Buka GitHub",
+    screenLabels: { hero: "bimbel.lumenstudio.id" },
+    screenAlts: {
+      hero: "Dasbor admin Lumen Bimbel menampilkan ringkasan siswa aktif, PPDB, verifikasi SPP, dan arus kas",
     },
   },
   "agentic-hub": {

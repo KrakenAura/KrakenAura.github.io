@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { CaseStudyProvider } from "@/components/CaseStudyProvider";
 import CaseStudyTrigger from "@/components/CaseStudyTrigger";
@@ -9,7 +10,7 @@ import LanyardWrapper from "@/components/LanyardWrapper";
 import MobileScreenShowcase from "@/components/MobileScreenShowcase";
 import ProjectIndex from "@/components/ProjectIndex";
 import ShippingLens from "@/components/ShippingLens";
-import { getProjectById, localizeProject, SITE_LINKS } from "@/data/projects";
+import { getProjectById, localizeProject, SITE_LINKS, type ProjectId } from "@/data/projects";
 
 interface DisciplineRow {
   title: string;
@@ -138,8 +139,16 @@ export default function HomeContent() {
 
   const rotera = localizeProject(getProjectById("rotera"), lang);
   const kura = localizeProject(getProjectById("kura"), lang);
-  const nara = localizeProject(getProjectById("lumen-nara"), lang);
-  const naraScreen = nara.screens?.[0];
+  const studioItems = [
+    { id: "lumen-studio" as ProjectId, domain: "lumenstudio.id", url: SITE_LINKS.lumenLive, label: "Lumen Studio" },
+    { id: "lumen-nara" as ProjectId, domain: "nara.lumenstudio.id", url: SITE_LINKS.naraLive, label: "NARA Coffee" },
+    { id: "nara-pos" as ProjectId, domain: "pos.lumenstudio.id", url: SITE_LINKS.posLive, label: "NARA POS" },
+    { id: "lumen-bimbel" as ProjectId, domain: "bimbel.lumenstudio.id", url: SITE_LINKS.bimbelLive, label: "Lumen Bimbel" },
+  ];
+  const [activeStudioId, setActiveStudioId] = useState<ProjectId>("lumen-studio");
+  const activeStudioMeta = studioItems.find((item) => item.id === activeStudioId) ?? studioItems[0];
+  const activeStudioProject = localizeProject(getProjectById(activeStudioMeta.id), lang);
+  const activeStudioScreen = activeStudioProject.screens?.[0];
 
   const handleOpenStudioContact = () => {
     window.dispatchEvent(new Event("ka-open-studio-contact"));
@@ -302,14 +311,14 @@ export default function HomeContent() {
             </div>
           </section>
 
-          {/* Section 4: Commercial Studio — Lumen Studio & NARA Coffee */}
+          {/* Section 4: Commercial Studio — Lumen Studio Ecosystem Showcase */}
           <section className="bg-[#0B0B0C] py-20 lg:py-28">
             <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
               <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
                 <div className="max-w-xl">
                   <p className="text-[14px] text-[#C99A5B]">{copy.lumenLabel}</p>
                   <h2 className="mt-2 text-3xl font-semibold tracking-[-0.025em] text-[#ECEBE6] sm:text-4xl">
-                    Lumen Studio &amp; NARA Coffee
+                    Lumen Studio Ecosystem
                   </h2>
                 </div>
 
@@ -318,9 +327,36 @@ export default function HomeContent() {
                 </p>
               </div>
 
-              {/* Warm stone-framed browser viewport matching NARA's paper ground */}
-              {naraScreen && (
-                <div className="mt-10 overflow-hidden rounded-2xl border border-[#3A352E] bg-[#E8E3DB] p-2 shadow-[0_32px_68px_-28px_rgba(0,0,0,0.8)] sm:rounded-[22px] sm:p-3.5">
+              {/* Responsive tab switcher across all 4 live Lumen Studio builds */}
+              <div
+                role="tablist"
+                aria-label="Lumen Studio builds"
+                className="mt-8 flex flex-wrap gap-2"
+              >
+                {studioItems.map((item) => {
+                  const isActive = item.id === activeStudioMeta.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setActiveStudioId(item.id)}
+                      className={`focus-ring min-h-[40px] cursor-pointer rounded-lg border px-3.5 text-[13px] font-medium transition-colors ${
+                        isActive
+                          ? "border-[#ECEBE6] bg-[#ECEBE6] text-[#0B0B0C]"
+                          : "border-[#2F2D29] bg-[#141416] text-[#C9C6BE] hover:border-[#49453E] hover:text-[#ECEBE6]"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Browser frame synced to the selected Lumen Studio build */}
+              {activeStudioScreen && (
+                <div className="mt-5 overflow-hidden rounded-2xl border border-[#3A352E] bg-[#E8E3DB] p-2 shadow-[0_32px_68px_-28px_rgba(0,0,0,0.8)] sm:rounded-[22px] sm:p-3.5">
                   <div className="mb-2.5 flex items-center justify-between gap-3 rounded-lg bg-[#F1EDE6] px-3 py-2 sm:mb-3 sm:px-4">
                     <div className="flex items-center gap-1.5" aria-hidden="true">
                       <span className="h-2.5 w-2.5 rounded-full bg-[#C6BEB1]" />
@@ -328,7 +364,7 @@ export default function HomeContent() {
                       <span className="h-2.5 w-2.5 rounded-full bg-[#C6BEB1]" />
                     </div>
                     <span className="min-w-0 truncate font-mono text-[12px] text-[#4E463E]">
-                      nara-coffee-space.lumenstudio4749.workers.dev
+                      {activeStudioMeta.domain}
                     </span>
                     <span className="hidden text-[12px] text-[#6E655A] sm:inline">
                       {copy.liveSiteBadge}
@@ -336,8 +372,8 @@ export default function HomeContent() {
                   </div>
                   <div className="overflow-hidden rounded-lg bg-[#FBF9F5] sm:rounded-xl">
                     <img
-                      src={naraScreen.src}
-                      alt={naraScreen.alt}
+                      src={activeStudioScreen.src}
+                      alt={activeStudioScreen.alt}
                       loading="lazy"
                       className="block h-auto w-full"
                     />
@@ -346,13 +382,22 @@ export default function HomeContent() {
               )}
 
               <div className="mt-8 flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-                <p className="font-mono text-[13px] text-[#A3A098]">
-                  {nara.stack.join(" · ")}
-                </p>
+                <div className="space-y-1.5">
+                  <p className="text-[15px] text-[#DDD6CA]">{activeStudioProject.summary}</p>
+                  <p className="font-mono text-[13px] text-[#A3A098]">
+                    {activeStudioProject.stack.join(" · ")}
+                  </p>
+                </div>
 
-                <div className="flex flex-wrap items-center gap-3.5">
+                <div className="flex shrink-0 flex-wrap items-center gap-3.5">
+                  <CaseStudyTrigger
+                    projectId={activeStudioMeta.id}
+                    className="focus-ring inline-flex h-11 cursor-pointer items-center justify-center rounded-lg border border-[#2F2D29] px-5 text-[14px] font-medium text-[#ECEBE6] transition-colors hover:border-[#49453E]"
+                  >
+                    {copy.readCaseStudy}
+                  </CaseStudyTrigger>
                   <a
-                    href={SITE_LINKS.naraLive}
+                    href={activeStudioMeta.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="focus-ring inline-flex h-11 items-center gap-1.5 rounded-lg bg-[#ECEBE6] px-5 text-[14px] font-semibold text-[#0B0B0C] transition-colors hover:bg-[#DDDAD2]"
