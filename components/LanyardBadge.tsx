@@ -1102,7 +1102,7 @@ export default function LanyardBadge() {
 
   return (
     <div className="relative flex h-full w-full flex-col">
-      <div className="relative min-h-[430px] flex-1 sm:min-h-[490px] lg:min-h-[540px]">
+      <div className="relative h-[420px] w-full sm:h-[480px] lg:h-[540px]">
         {!webglReady ? (
           <FallbackBadgeCard
             isFlipped={isFlipped}

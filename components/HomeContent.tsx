@@ -150,7 +150,7 @@ export default function HomeContent() {
       <div id="top" className="flex-1 bg-[#0B0B0C] text-[#ECEBE6]">
         <main>
           {/* Section 1: Hero — split intro + free-hanging 3D lanyard */}
-          <section className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 pb-16 pt-8 sm:px-6 lg:grid-cols-[1.06fr_0.94fr] lg:items-stretch lg:gap-10 lg:px-8 lg:pb-20 lg:pt-0">
+          <section className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-4 px-4 pb-12 pt-6 sm:gap-8 sm:px-6 sm:pb-16 sm:pt-8 lg:grid-cols-[1.06fr_0.94fr] lg:items-stretch lg:gap-10 lg:px-8 lg:pb-20 lg:pt-0">
             <div className="relative z-10 flex flex-col items-start justify-center lg:py-20">
               <p className="inline-flex items-center gap-2.5 text-[14px] text-[#A3A098]">
                 <span
@@ -185,7 +185,7 @@ export default function HomeContent() {
             </div>
 
             {/* Free-hanging 3D Lanyard directly on the page canvas (no box, no toolbar) */}
-            <div className="relative min-h-[480px] w-full sm:min-h-[540px] lg:min-h-[600px]">
+            <div className="relative h-[470px] w-full sm:h-[530px] lg:h-auto lg:min-h-[600px]">
               <LanyardWrapper />
             </div>
           </section>
@@ -248,16 +248,18 @@ export default function HomeContent() {
 
           {/* Section 3: Mobile Case — Kura (warm matte dark spread #171512) */}
           <section className="bg-[#171512] py-20 lg:py-28">
-            <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
-              {kura.screens && (
-                <MobileScreenShowcase
-                  groupLabel={kura.name}
-                  screens={kura.screens}
-                  variant="kura"
-                />
-              )}
+            <div className="mx-auto flex max-w-6xl flex-col px-4 sm:px-6 lg:px-8">
+              <div className="order-2 mt-12 lg:order-1 lg:mt-0">
+                {kura.screens && (
+                  <MobileScreenShowcase
+                    groupLabel={kura.name}
+                    screens={kura.screens}
+                    variant="kura"
+                  />
+                )}
+              </div>
 
-              <div className="mt-14 grid grid-cols-1 gap-8 md:mt-16 lg:grid-cols-[0.72fr_1.28fr] lg:items-start lg:gap-12">
+              <div className="order-1 grid grid-cols-1 gap-8 lg:order-2 lg:mt-16 lg:grid-cols-[0.72fr_1.28fr] lg:items-start lg:gap-12">
                 <div>
                   <p className="text-[14px] text-[#C99A5B]">
                     {kura.category} · {kura.year}
